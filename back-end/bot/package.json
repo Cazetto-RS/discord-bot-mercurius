@@ -8,7 +8,9 @@
         "start": "tsx src/index.ts",
         "build": "tsc",
         "typecheck": "tsc --noEmit",
-        "deploy:commands": "tsx src/deploy-commands.ts"
+        "deploy:commands": "tsx src/deploy-commands.ts",
+        "test": "vitest run",
+        "test:watch": "vitest"
     },
     "dependencies": {
         "discord.js": "^14.28.1",
@@ -17,6 +19,7 @@
     "devDependencies": {
         "@types/node": "^26.6.6",
         "tsx": "^4.23.15",
-        "typescript": "^7.0.2"
+        "typescript": "^7.0.2",
+        "vitest": "^5.1.0"
     }
 }
