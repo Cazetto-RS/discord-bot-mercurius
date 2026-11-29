@@ -4,6 +4,7 @@ import {env} from "./config/env.js";
 import { registerReadyEvent } from "./events/ready.js";
 import { registerInteractionEvent } from "./events/interaction-create.js";
 import { registerGatewayEvents } from "./events/gateway.js";
+import { registerGuildEvents } from "./events/guild.js";
 
 
 const client = new Client({
@@ -15,15 +16,16 @@ const client = new Client({
 registerReadyEvent(client);
 registerInteractionEvent(client);
 registerGatewayEvents(client);
+registerGuildEvents(client);
 
 async function main(): Promise<void> {
     try {
-        console.log("[Bloom] Iniciando bot...");
+        console.log("[Mercurius] Iniciando bot...");
 
         await client.login(env.DISCORD_TOKEN);
     } catch (error) {
         console.error(
-            "[Bloom] Falha ao conectar ao Discord:",
+            "[Mercurius] Falha ao conectar ao Discord:",
             error
         );
 

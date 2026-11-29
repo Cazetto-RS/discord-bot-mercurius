@@ -1,12 +1,47 @@
 import { Client, Events, MessageFlags } from "discord.js";
 import { getCommand } from "../handlers/command.registry.js";
-import { Performance } from "node:perf_hooks";
+import { performance } from "node:perf_hooks";
 import { logger } from "../utils/logger.js";
+import { MODAL_ID_PREFIX } from "../modules/moderation/moderation-actions.js";
+import { handleModerationModal } from "../modules/moderation/moderation-modal-handler.js";
 
 export function registerInteractionEvent(
     client: Client
 ): void {
     client.on(Events.InteractionCreate, async (interaction) => {
+
+        if (interaction.isModalSubmit()) {
+            if (interaction.customId.startsWith(MODAL_ID_PREFIX)) {
+                try {
+                    await handleModerationModal(interaction);
+                } catch (error) {
+                    logger.error(
+                        "Falha inesperada ao processar modal de moderação",
+                        error
+                    );
+
+                    if (!interaction.replied) {
+                        try {
+                            if (interaction.deferred) {
+                                await interaction.editReply(
+                                    "Erro ao processar a solicitação."
+                                );
+                            } else {
+                                await interaction.reply({
+                                    content: "Erro ao processar a solicitação.",
+                                    flags: MessageFlags.Ephemeral,
+                                });
+                            }
+                        } catch {
+                            // Não foi possível responder pelo Discord.
+                        }
+                    }
+                }
+            }
+
+            return;
+        }
+
         // Ignora as interações que não possuem "/"
         if (!interaction.isChatInputCommand()) return;
 
@@ -16,11 +51,11 @@ export function registerInteractionEvent(
         // Trata comando que não foram encontrados
         if (!command) {
             console.warn(
-                `[Bloom] Comando não registrado: ${interaction.commandName}`
+                `[Mercurius] Comando não registrado: ${interaction.commandName}`
             );
 
             await interaction.reply({
-                content: "Este comando não exite ou está indisponível",
+                content: "Este comando não existe ou está indisponível",
                 flags: MessageFlags.Ephemeral
             });
 
@@ -56,7 +91,7 @@ export function registerInteractionEvent(
             )
 
             console.error(
-                `[Bloom] Erro no comando ${interaction.commandName}:`,
+                `[Mercurius] Erro no comando ${interaction.commandName}:`,
                 error
             );
 
@@ -74,7 +109,7 @@ export function registerInteractionEvent(
                 }
             } catch (responseError) {
                 console.error(
-                    "[Bloom] Não foi possível informar o erro ao usuário:",
+                    "[Mercurius] Não foi possível informar o erro ao usuário:",
                     responseError
                 );
             }

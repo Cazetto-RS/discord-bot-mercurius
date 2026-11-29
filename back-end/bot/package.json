@@ -1,5 +1,5 @@
 {
-    "name": "@bloom/bot",
+    "name": "@mercurius/bot",
     "version": "0.1.0",
     "private": true,
     "type": "module",
@@ -10,11 +10,14 @@
         "typecheck": "tsc --noEmit",
         "deploy:commands": "tsx src/deploy-commands.ts",
         "test": "vitest run",
-        "test:watch": "vitest"
+        "test:watch": "vitest",
+        "db:test": "tsx src/scripts/test-database.ts"
     },
     "dependencies": {
+        "@supabase/supabase-js": "^2.119.0",
         "discord.js": "^14.28.1",
-        "dotenv": "^18.0.10"
+        "dotenv": "^18.0.10",
+        "zod": "^4.6.7"
     },
     "devDependencies": {
         "@types/node": "^26.6.6",

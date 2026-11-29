@@ -1,15 +1,29 @@
-import type { BloomCommand } from "../types/command.js";
+import type { MercuriusCommand } from "../types/command.js";
 import { pingCommand } from "../commands/ping.js";
+import {
+    configurarBanCommand,
+    configurarKickCommand,
+    configurarTimeoutCommand,
+} from "../commands/configurar-moderacao.js";
+import { banCommand } from "../commands/ban.js";
+import { kickCommand } from "../commands/kick.js";
+import { timeoutCommand } from "../commands/timeout.js";
 
-// Lista central dos comandos disponíveis no Bot Bloom, cada comando deve implementar a interface BloomCommand
+// Lista central dos comandos disponíveis no Bot Mercurius, cada comando deve implementar a interface MercuriusCommand
 
-const commands: BloomCommand[] = [
+const commands: MercuriusCommand[] = [
     pingCommand,
+    configurarBanCommand,
+    configurarKickCommand,
+    configurarTimeoutCommand,
+    banCommand,
+    kickCommand,
+    timeoutCommand,
 ];
 
 // Registro de comando, organizado pelo nome
 
-const commandRegistry = new Map<string, BloomCommand>();
+const commandRegistry = new Map<string, MercuriusCommand>();
 
 for (const command of commands) {
     const name = command.data.name;
@@ -17,7 +31,7 @@ for (const command of commands) {
     // Impede o registro duplicados de comandos
     if (commandRegistry.has(name)) {
         throw new Error(
-            `[Bloom] Comando duplicado: ${name}`
+            `[Mercurius] Comando duplicado: ${name}`
         );
     }
 
@@ -28,12 +42,12 @@ for (const command of commands) {
 
 export function getCommand(
     name: string
-): BloomCommand | undefined {
+): MercuriusCommand | undefined {
     return commandRegistry.get(name);
 }
 
 // Retorna todos os comandos registrados, será utilizado para enviar os comandos ao Discord
 
-export function getAllCommands(): BloomCommand[] {
+export function getAllCommands(): MercuriusCommand[] {
     return [...commandRegistry.values()];
 }

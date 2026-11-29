@@ -1,11 +1,13 @@
 {
-    "name": "discord-bot-bloom",
-    "version": "0.1.0",
-    "private": true,
-    "scripts": {
-        "dev:bot": "pnpm --dir back-end/bot dev",
-        "dev:web": "pnpm --dir front-end dev",
-        "build": "pnpm -r --if-present build",
-        "typecheck": "pnpm -r --if-present typecheck"
-    }
+  "name": "discord-bot-mercurius",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev:bot": "pnpm --filter @mercurius/bot dev",
+    "deploy:commands": "pnpm --filter @mercurius/bot deploy:commands",
+    "db:test": "pnpm --filter @mercurius/bot db:test",
+    "test": "pnpm --filter @mercurius/bot test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "build": "pnpm -r --if-present build"
+  }
 }

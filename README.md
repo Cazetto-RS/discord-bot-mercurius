@@ -1,157 +1,257 @@
-# Bloom — Plataforma de gerenciamento para Discord
+# Mercurius — Bot de administração para Discord
 
-> **Status:** em desenvolvimento inicial. O produto ainda não está pronto para uso em servidores reais.
+> **Status:** protótipo em desenvolvimento. O bot conecta ao Discord e ao Supabase em servidor de testes e já executa **ban (permanente ou temporário), kick e timeout** com auditoria. O dashboard **não** está implementado.
+>
+> **Pacote do bot:** `@mercurius/bot` · **Node.js:** 22 LTS recomendado · **pnpm:** 10 · **Linguagem:** TypeScript
 
-O **Bloom** é um projeto de bot para Discord integrado a um painel administrativo web. A proposta é permitir que administradores configurem ferramentas de moderação, gestão de equipes, atendimento, segurança e participação da comunidade em um único lugar.
+O **Mercurius** é uma plataforma planejada para administração de comunidades Discord. A aplicação atual é um bot em Node.js/discord.js que cadastra servidores no Supabase, permite ao proprietário configurar quem pode usar cada comando de moderação e executa punições com registro de caso e auditoria. A arquitetura prioriza serviços reutilizáveis, rastreabilidade e separação dos dados por servidor (`guild_id`).
 
-O desenvolvimento começa com um **bot executado localmente**, um **dashboard web** e recursos de backend fornecidos pelo **Supabase**. A intenção futura é oferecer a plataforma a diferentes servidores, com configurações e dados isolados.
+## 1. O que está pronto
 
-## 1. Funcionalidades planejadas
-
-Os oito módulos abaixo representam o **escopo planejado**, não funcionalidades já implementadas:
-
-| Módulo | Objetivo |
+| Recurso | Situação |
 | --- | --- |
-| Gestão de staff | Perfis, registro de ponto, atividades, pontuação, advertências, ausências, promoções, rankings e relatórios. |
-| Moderação | Banimentos, expulsões, timeouts, advertências, histórico de punições, motivos e identificação do responsável. |
-| Tempo em call | Contabilizar tempo conectado a canais de voz, rankings, estatísticas e exclusão de canais configuráveis. Tempo conectado não equivale a tempo efetivamente falando. |
-| Tickets | Painéis de atendimento, categorias, abertura, atribuição, encerramento, histórico e transcrições. |
-| Autorole | Cargos atribuídos na entrada e outras regras de atribuição definidas pelo administrador. |
-| Proteção | Antispam, antiflood e medidas contra ataques/raids, com critérios configuráveis e mecanismos para evitar falsos positivos. |
-| Redes sociais internas | Publicações de fotos e textos dentro do Discord, com reações, comentários e ferramentas de moderação. Não são integrações oficiais com Instagram ou X. |
-| VIP | Planos, benefícios, cargos/canais, atribuição, renovação, expiração e histórico. Pagamentos automáticos não estão definidos no escopo inicial. |
+| Conexão ao Discord Gateway e eventos de reconexão | Implementado |
+| `/ping` | Implementado |
+| Registro central de comandos, tratamento de erros e logs | Implementado |
+| Sincronização de servidores na inicialização e cadastro/desativação no Supabase | Implementado |
+| Políticas por servidor em `guild_command_policies` (cargo mínimo + canal permitido) | Implementado |
+| `/configurar-ban`, `/configurar-kick`, `/configurar-timeout` | Implementado; acesso restrito ao proprietário |
+| `/ban usuario [duracao]` | Implementado; sem duração = permanente, com duração (ex.: `7d`) = temporário |
+| `/kick usuario` | Implementado |
+| `/timeout usuario duracao` | Implementado; de 1 minuto a 28 dias (limite do Discord) |
+| Remoção automática de bans temporários vencidos | Implementado; verifica a cada minuto e na inicialização do bot |
+| Casos de moderação (`moderation_cases`) e auditoria (`audit_events`) | Implementado |
+| `/warn`, `/unban`, `/untimeout`, canal de logs e painel web | **Não implementados** |
 
-A cobertura exata de cada módulo será definida em `docs/modules/` antes de sua implementação.
+Os oito módulos do escopo são: gestão de staff, moderação, tempo em voz, tickets, autorole, proteção antispam/antiraid, redes sociais internas e VIP. **Apenas a moderação básica foi iniciada; os demais são metas.**
 
-## 2. Tecnologias e ambientes
+### Como funciona uma punição
 
-| Camada | Tecnologia prevista | Ambiente inicial |
-| --- | --- | --- |
-| Dashboard | Next.js, React, TypeScript, Tailwind CSS | Desenvolvimento local; implantação de testes na Vercel |
-| Bot | Node.js, TypeScript, discord.js | Computador do desenvolvedor |
-| APIs HTTP | Supabase Edge Functions | Supabase |
-| Banco | PostgreSQL | Supabase |
-| Autenticação | Supabase Auth + OAuth2 do Discord | Supabase |
-| Arquivos | Supabase Storage | Supabase, conforme necessidade |
-| Gerenciamento de pacotes | pnpm workspaces | Monorepositório |
-| Versionamento | Git + GitHub | Repositório privado inicialmente |
+1. O moderador executa `/ban`, `/kick` ou `/timeout`. O bot consulta a política do comando no servidor (cargo mínimo e canal). Sem política ou com erro na consulta, **nega** (*fail closed*).
+2. Um modal pede o motivo (e, para ban e kick, a palavra de confirmação `BANIR` / `EXPULSAR`).
+3. Ao enviar o modal, a autorização é **revalidada**, bem como a hierarquia de cargos do moderador, a permissão do bot e se o alvo é punível.
+4. O caso é gravado como `pending` **antes** da punição, junto com o evento de auditoria `<ação>_requested`.
+5. O bot chama o Discord. O sucesso só é anunciado depois da confirmação; o caso passa a `success` ou `failed` e a auditoria é atualizada.
+6. Para ban temporário, `expires_at` é gravado no caso e o agendador remove o banimento quando vence (evento `ban_expired`, autor `system`). Se o usuário já tiver sido desbanido manualmente, o caso é apenas marcado como removido. Após 20 tentativas falhas o bot desiste e registra `ban_expire_failed`.
 
-**Nota:** o plano Hobby da Vercel é voltado para uso pessoal/não comercial. Antes de disponibilizar o Bloom comercialmente, revisaremos os termos e os custos de todos os provedores.
+O timeout usa o recurso nativo do Discord, que expira sozinho; o bot só registra o caso.
 
-## 3. Organização do repositório
+## 2. Tecnologias e arquitetura
+
+- **Bot:** Node.js + TypeScript + `discord.js` (Gateway via conexão de saída).
+- **Validação:** Zod e tipos TypeScript.
+- **Banco:** PostgreSQL no Supabase, acessado somente por código de backend com chave administrativa.
+- **Testes:** Vitest.
+- **Dashboard planejado:** Next.js/React, com API autenticada e autorização por servidor (a tecnologia da API ainda será consolidada).
+- **Monorepo:** pnpm workspaces; pacote atual `@mercurius/bot`.
+
+Fluxo atual: `Discord → comando/handler → serviço/repositório → Supabase`.
+
+**Isolamento:** o `guild_id` deve participar de **todas** as operações que consultem ou alterem dados de um servidor. O papel `service_role` pode contornar RLS; portanto, a autorização no backend é obrigatória e ainda necessita testes de segurança antes da produção.
+
+## 3. Estrutura relevante
 
 ```text
 discord-bot-bloom/
-├── front-end/                 # Futuro painel Next.js
 ├── back-end/
-│   ├── bot/                   # Aplicação Node.js com discord.js
-│   │   └── src/
-│   │       ├── config/        # Configuração e leitura de ambiente
-│   │       ├── events/        # Eventos recebidos do Discord
-│   │       ├── modules/       # Funcionalidades organizadas por domínio
-│   │       └── index.ts       # Entrada da aplicação
-│   └── supabase/
-│       ├── functions/         # Edge Functions (quando criadas)
-│       └── migrations/        # Alterações versionadas do banco
+│   ├── bot/
+│   │   ├── src/
+│   │   │   ├── authorization/   # políticas, repositório, writer e decisões
+│   │   │   ├── commands/        # ping, ban, kick, timeout e configurar-*
+│   │   │   ├── config/          # variáveis de ambiente
+│   │   │   ├── database/        # cliente Supabase
+│   │   │   ├── events/          # Gateway, ready, guild, interações
+│   │   │   ├── handlers/        # command.registry.ts
+│   │   │   ├── modules/
+│   │   │   │   └── moderation/  # ações, modal, repositório de casos e agendador de expiração
+│   │   │   ├── services/        # guild-service.ts, audit.service.ts
+│   │   │   ├── types/           # MercuriusCommand
+│   │   │   ├── utils/           # logger e erros do Discord
+│   │   │   ├── validation/      # ban, kick/timeout, IDs e durações
+│   │   │   └── deploy-commands.ts
+│   │   └── tests/              # Vitest
+│   └── supabase/migrations/     # SQL registrado no repositório
+├── front-end/                   # reservado para o dashboard
 ├── docs/
-│   ├── architecture/          # Arquitetura e decisões técnicas
-│   ├── guides/                # Guias de instalação, teste e deploy
-│   └── modules/               # Especificação de cada módulo
-├── .env.example               # Exemplo de configuração, sem segredos
-├── .gitignore                 # Arquivos não versionados
-├── AGENTS.md                  # Regras para agentes de IA
-├── package.json               # Scripts gerais do monorepo
-├── pnpm-workspace.yaml        # Pacotes do workspace
-└── README.md                  # Este arquivo
+├── .env.example
+├── pnpm-workspace.yaml
+└── README.md
 ```
 
-Pastas vazias podem conter `.gitkeep` até receberem arquivos reais.
+O nome da pasta e alguns caminhos históricos ainda usam `bloom`; o nome da interface e o **pacote pnpm real** são Mercurius. **Utilize `@mercurius/bot` nos filtros do pnpm**, não `@bloom/bot`.
 
-## 4. Pré-requisitos
+## 4. Instalação no Windows
 
-- Git;
-- Node.js **LTS**, compatível com as dependências utilizadas;
-- pnpm;
-- um editor, como VS Code;
-- acesso ao Discord Developer Portal **apenas quando iniciarmos a integração com o Discord**.
+### Pré-requisitos
 
-Para conferir as ferramentas instaladas:
+1. Instale Git, **Node.js 22 LTS** e VS Code.
+2. Instale `pnpm@10` e confira as versões:
 
-```bash
+```powershell
 node --version
+npm install -g pnpm@10
 pnpm --version
 git --version
 ```
 
-## 5. Executar o projeto localmente
+Se o Windows bloquear `pnpm.exe` por política de segurança, **não desabilite a proteção**. Em um ambiente onde você tenha autorização para alterar a instalação global, a substituição da instalação antiga funcionou anteriormente:
 
-Na raiz do repositório:
-
-```bash
-pnpm install
-pnpm install --frozen-lockfile
+```powershell
+npm uninstall -g pnpm
+npm install -g pnpm@10
 ```
 
-Para iniciar a aplicação do bot, depois de sua configuração:
+Em computadores gerenciados, procure o administrador responsável se o bloqueio persistir.
 
-```bash
+### Dependências e configuração
+
+Abra o terminal **na raiz do repositório**:
+
+```powershell
+pnpm install --frozen-lockfile
+Copy-Item .env.example .env
+```
+
+No arquivo `.env` da raiz, configure:
+
+```dotenv
+DISCORD_TOKEN=token_privado_do_bot
+DISCORD_CLIENT_ID=id_da_aplicacao
+DISCORD_GUILD_ID=id_do_servidor_de_testes
+SUPABASE_URL=https://seu-projeto.supabase.co
+SUPABASE_SECRET_KEY=chave_secreta_apenas_do_backend
+```
+
+- `DISCORD_TOKEN`: token do aplicativo bot; **nunca publique**.
+- `DISCORD_CLIENT_ID`: Application ID no Discord Developer Portal.
+- `DISCORD_GUILD_ID`: ID do servidor de testes onde os slash commands serão publicados.
+- `SUPABASE_URL`: URL HTTPS do projeto, **não** a connection string PostgreSQL.
+- `SUPABASE_SECRET_KEY`: chave administrativa do Supabase, **nunca no frontend**.
+- O `.env` real não deve ser enviado em ZIPs, repositórios nem capturas de tela.
+
+### Permissões do bot no servidor
+
+Para as punições funcionarem, o cargo do bot precisa ter as permissões **Banir Membros** (`/ban`), **Expulsar Membros** (`/kick`) e **Gerenciar Membros / Moderate Members** (`/timeout`) e estar **acima**, na hierarquia, dos cargos que vai punir.
+
+### SQL / banco de dados
+
+As migrations ficam em `back-end/supabase/migrations/` e, nesta fase, são aplicadas **manualmente** no SQL Editor do Supabase, **na ordem**, uma única vez cada (não são idempotentes; repetir `CREATE TABLE` ou `ADD COLUMN` falhará):
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| `database.sql` | Migrations 001 e 002: `guilds`, `guild_command_policies`, `guild_moderation_settings` |
+| `20261118_003_moderation_audit.sql` | `moderation_cases` e `audit_events` |
+| `20261129_004_temporary_ban_revocation.sql` | Colunas `revoked_at`, `revoke_attempts`, `revoke_error_code` e índice da remoção de bans temporários |
+
+Antes de automatizar migrations pelo CLI do Supabase, é preciso reconciliar o histórico do que já foi executado.
+
+| Tabela | Papel |
+| --- | --- |
+| `guilds` | Servidores Discord e status de instalação |
+| `guild_command_policies` | Cargo mínimo/específico, canais permitidos e bloqueados por comando e por servidor |
+| `guild_moderation_settings` | Canal de logs (a publicação automática ainda não existe) |
+| `moderation_cases` | Um registro por punição: alvo, moderador, motivo, duração, status e remoção |
+| `audit_events` | Eventos de auditoria append-only (apenas `SELECT` e `INSERT` para o `service_role`) |
+
+## 5. Executar e validar
+
+```powershell
+# Tipos: deve terminar sem erros
+pnpm typecheck
+
+# Testes unitários (não precisam do .env nem alteram o banco)
+pnpm test
+
+# Testar a conectividade de leitura do Supabase
+pnpm db:test
+
+# Registrar os comandos no servidor de testes
+pnpm deploy:commands
+
+# Iniciar o bot localmente
 pnpm dev:bot
 ```
 
-Para verificar os tipos das aplicações que já possuem scripts configurados:
+**Importante:** `deploy:commands` registra a **lista completa** de comandos do Registry naquele servidor via `PUT`. Outros comandos de guild registrados manualmente e não presentes no Registry serão substituídos (por exemplo, a versão antiga do `/ban`).
 
-```bash
-pnpm typecheck
+### Configurar quem pode punir
+
+Com a conta **proprietária do servidor** (não basta ser administrador), execute uma vez cada comando que for usar:
+
+```text
+/configurar-ban      cargo:<cargo mínimo> canal:<canal de texto>
+/configurar-kick     cargo:<cargo mínimo> canal:<canal de texto>
+/configurar-timeout  cargo:<cargo mínimo> canal:<canal de texto>
 ```
 
-> **Atenção:** na fase inicial, `dev:bot` pode executar apenas uma mensagem de inicialização. A conexão real com o Discord e o comando `/ping` serão implementados em uma etapa posterior. O frontend ainda será inicializado; o comando `pnpm dev:web` só funcionará após sua criação.
+A resposta é privada e informa o cargo e o canal registrados. Executar de novo atualiza a política (`upsert` por `guild_id` + `command_name`). Contas que não são a dona são recusadas. Conferência no Supabase:
 
-### Variáveis de ambiente
+```sql
+SELECT guild_id, command_name, enabled, role_mode,
+       minimum_role_id, channel_mode, allowed_channel_ids
+FROM public.guild_command_policies
+WHERE command_name IN ('ban', 'kick', 'timeout');
+```
 
-Mantenha segredos exclusivamente em arquivos `.env` locais e/ou nos gerenciadores de segredos dos provedores. O arquivo `.env.example` deve conter **somente nomes e valores fictícios**.
+### Teste manual das punições
 
-Tokens do bot, chaves administrativas do Supabase e outros segredos **nunca** devem aparecer em commits, no frontend, em logs públicos ou em capturas de tela.
+Use **somente** um servidor de testes e contas de teste.
 
-## 6. Como o bot local funciona
+1. `/ping` deve responder `Pong! Mercurius está online.`
+2. Em um canal permitido, com um cargo igual ou acima do mínimo: `/timeout usuario:<conta de teste> duracao:2m`, preencha o motivo e confira o timeout aplicado.
+3. `/kick usuario:<conta de teste>`: digite `EXPULSAR` e confirme que o membro saiu.
+4. `/ban usuario:<conta de teste> duracao:2m`: digite `BANIR`. Em até ~1 minuto após vencer, o bot deve desbanir sozinho. Confira `revoked_at` preenchido em `moderation_cases` e o evento `ban_expired` em `audit_events`.
+5. Tente os comandos em outro canal ou sem o cargo: devem ser negados com um código (`CHANNEL_NOT_ALLOWED`, `ROLE_NOT_ALLOWED`...).
 
-O bot estabelece uma **conexão de saída** com o Discord Gateway. Portanto, no modo Gateway, não é necessário publicar uma API na máquina nem abrir portas no roteador para receber eventos do Discord.
+### Testes de código
 
-O bot utiliza o Supabase para persistir dados e consultar configurações. Já o dashboard poderá acionar Edge Functions e registrar solicitações de execução. A forma exata de sincronização será definida na documentação de arquitetura.
+```powershell
+pnpm --filter @mercurius/bot typecheck
+pnpm --filter @mercurius/bot test
+pnpm --filter @mercurius/bot build
+```
 
-Quando o computador estiver desligado, o bot ficará offline: comandos e automações dependentes do Gateway deixarão de funcionar. O sistema não pode presumir que conseguirá recuperar integralmente eventos ocorridos durante esse período.
+Não use `pnpm --filter @bloom/bot ...`: esse era o nome anterior do pacote. Os testes de moderação usam mocks e **não modificam o banco real**.
 
-## 7. Regras gerais de desenvolvimento
+## 6. Padrões de desenvolvimento
 
-- Separar código por domínio e reutilizar validações quando possível.
-- Usar TypeScript com verificação rigorosa de tipos.
-- Validar entradas e permissões **no servidor**, não apenas na interface.
-- Isolar dados de servidores Discord diferentes (multi-tenant).
-- Nunca tratar uma operação como concluída antes de receber confirmação de execução.
-- Evitar ações duplicadas em tickets, punições, expirações VIP e trabalhos agendados.
-- Adicionar testes para regras críticas antes de liberar funcionalidades.
-- Manter documentação e exemplos atualizados com mudanças no código.
-- Respeitar políticas e limites da API do Discord e dos serviços utilizados.
+- Criar serviços e validações reutilizáveis, **sem abstrair comportamentos que só existem uma vez**.
+- Manter os comandos Discord como camada de entrada; regras e persistência ficam em serviços/repositórios.
+- Não confiar em IDs de moderador/cargos enviados por um futuro frontend; obter a identidade de sessões autenticadas e revalidar permissões atuais.
+- Negar operações quando a política não existe, está inválida ou ocorre falha na consulta (*fail closed*).
+- Revalidar autorização no momento da confirmação de modais e antes de punir um alvo.
+- Não executar punição antes de verificar hierarquia e permissão do bot; não anunciar sucesso antes da confirmação do Discord.
+- Registrar operações sensíveis no banco **antes** de executá-las e atualizar o resultado depois.
+- Criar testes de segregação entre servidores e de tentativas indevidas de acesso antes do piloto.
 
-As orientações completas para agentes de IA estão em [`AGENTS.md`](./AGENTS.md).
+## 7. Problemas conhecidos e próximos passos
 
-## 8. Etapas planejadas
+| Tema | Estado / próximo passo |
+| --- | --- |
+| Ban, kick e timeout com casos e auditoria | Implementado; **falta teste real** em servidor de testes após cada mudança |
+| Remoção de ban temporário | Implementada com tentativas e recuperação após reinício; ainda sem alerta quando o bot desiste (`ban_expire_failed`) |
+| Casos `pending` órfãos (processo encerrado entre o registro e a punição) | **Pendente**: reconciliação |
+| Auditoria de mudanças de política e de tentativas negadas | **Pendente**: hoje há somente log operacional |
+| Alvo que já saiu do servidor (ban preventivo) | **Pendente**: `/ban` exige membro presente |
+| `/unban`, `/untimeout`, `/warn` | **Pendentes** |
+| Canal de logs configurável | **Pendente** (tabela criada, sem uso) |
+| Comandos em vários servidores | **Pendente**: `deploy:commands` registra só em `DISCORD_GUILD_ID` |
+| Dashboard e HTTP API | **Pendentes**; devem reutilizar contratos e serviços |
+| Hospedagem 24/7 | **Pendente**; o bot depende do computador local, então bans temporários só expiram com o bot ligado |
 
-1. **Fundação:** workspace, Git, documentação e execução local do bot.
-2. **Discord:** aplicação de teste, conexão Gateway e comando `/ping`.
-3. **Supabase:** modelo inicial de dados, autenticação e regras de acesso.
-4. **Dashboard:** login, seleção e autorização de servidores.
-5. **Módulos:** implementação incremental, testes e demonstrações.
-6. **Piloto:** validação no servidor da cliente, com migração gradual.
-7. **Comercialização:** infraestrutura apropriada, cobrança e suporte, somente depois de validar o produto.
+Se o `.env` já tiver sido compartilhado fora de ambientes confiáveis, revogue/rotacione os segredos no Discord Developer Portal e no Supabase.
 
-Não há prazo fechado nem garantia de disponibilidade 24 horas nesta fase.
+## 8. Git e distribuição
 
-## 9. Contribuições e segurança
+Antes de cada commit:
 
-O projeto está sendo desenvolvido inicialmente em um repositório privado. Antes de cada commit, confira `git status` e revise se há segredos ou dados pessoais.
+```powershell
+git status
+git diff --check
+```
 
-Se uma credencial for exposta, **revogue/rotacione-a imediatamente**. Remover o arquivo em um commit posterior não elimina o segredo do histórico Git.
+Confira que `.env`, `node_modules/`, `dist/`, tokens e arquivos privados não estão incluídos. A remoção de um segredo de uma versão futura **não apaga** exposições anteriores do histórico Git. O ZIP distribuído deve conter código-fonte, SQL e documentação, não dependências instaladas ou segredos.
 
-## 10. Licenciamento
+## 9. Licença
 
-**Licença ainda não definida.** Até a definição formal de uma licença e das responsabilidades pelo produto, não há concessão pública de direitos de uso, modificação ou redistribuição.
+Licença ainda não definida. Não existe concessão pública de direitos de uso, modificação ou redistribuição.

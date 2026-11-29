@@ -7,7 +7,7 @@ function log(
 ): void {
     const timestamp = new Date().toISOString();
 
-    const prefix = `[${timestamp}] [Bloom] [${level}]`;
+    const prefix = `[${timestamp}] [Mercurius] [${level}]`;
 
     switch (level) {
         case "INFO":

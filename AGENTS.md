@@ -1,10 +1,10 @@
-# AGENTS.md — Instruções para agentes de IA do projeto Bloom
+# AGENTS.md — Instruções para agentes de IA do projeto Mercurius
 
-Este arquivo orienta ferramentas de IA que analisam, geram, revisam ou modificam código no monorepositório **Discord Bot Bloom**. Deve ser lido antes de mudanças relevantes.
+Este arquivo orienta ferramentas de IA que analisam, geram, revisam ou modificam código no monorepositório **Discord Bot Mercurius**. Deve ser lido antes de mudanças relevantes.
 
 ## 1. Objetivo e contexto
 
-O Bloom será um bot para Discord com dashboard web, inicialmente utilizado em testes e futuramente oferecido a múltiplos servidores.
+O Mercurius será um bot para Discord com dashboard web, inicialmente utilizado em testes e futuramente oferecido a múltiplos servidores.
 
 **Escopo funcional planejado:** gestão de staff; moderação; tempo em call; tickets; autorole; proteção antispam/antiflood/antiraid; redes sociais internas (publicações e interações dentro do Discord); VIP.
 
@@ -127,4 +127,4 @@ Ao orientar ou entregar uma alteração:
 5. Identifique riscos, limitações e testes ainda não realizados.
 6. Prefira passos curtos para permitir revisão e aprendizado.
 
-**Princípio do Bloom:** segurança, clareza, código sustentável e evolução incremental — especialmente porque o projeto será desenvolvido com forte apoio de IA e poderá se tornar um produto comercial.
+**Princípio do Mercurius:** segurança, clareza, código sustentável e evolução incremental — especialmente porque o projeto será desenvolvido com forte apoio de IA e poderá se tornar um produto comercial.

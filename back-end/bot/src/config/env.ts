@@ -12,7 +12,7 @@ function requireEnv(name: string): string {
 
     if (!value?.trim()) {
         throw new Error(
-            `Variável de mbiente obrigatória não encontrada: ${name}`
+            `Variável de ambiente obrigatória não encontrada: ${name}`
         );
     }
 
@@ -22,5 +22,8 @@ function requireEnv(name: string): string {
 export const env = {
     DISCORD_TOKEN: requireEnv("DISCORD_TOKEN"),
     DISCORD_CLIENT_ID: requireEnv("DISCORD_CLIENT_ID"),
-    DISCORD_GUILD_ID: requireEnv("DISCORD_GUILD_ID")
+    DISCORD_GUILD_ID: requireEnv("DISCORD_GUILD_ID"),
+
+    SUPABASE_URL: requireEnv("SUPABASE_URL"),
+    SUPABASE_SECRET_KEY: requireEnv("SUPABASE_SECRET_KEY")
 }

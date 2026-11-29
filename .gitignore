@@ -9,3 +9,7 @@ dist/
 .next/
 coverage/
 *.log
+# Arquivos temporários do sistema/editor
+.DS_Store
+Thumbs.db
+*.tsbuildinfo

@@ -11,9 +11,9 @@ const rest = new REST({version: "10"}).setToken(
     env.DISCORD_TOKEN
 );
 
-async function depolyCommands(): Promise<void> {
+async function deployCommands(): Promise<void> {
     try {
-        console.log(`[Bloom] Registrando ${commands.length} comandos...`);
+        console.log(`[Mercurius] Registrando ${commands.length} comandos...`);
 
         await rest.put(
             Routes.applicationGuildCommands(
@@ -24,11 +24,11 @@ async function depolyCommands(): Promise<void> {
         );
 
         console.log(
-            "[Bloom] Comandos registrados com sucesso!"
+            "[Mercurius] Comandos registrados com sucesso!"
         );
     } catch (error) {
         console.error(
-            "[Bloom] Erro ao registrar comandos:",
+            "[Mercurius] Erro ao registrar comandos:",
             error
         );
 
@@ -36,4 +36,4 @@ async function depolyCommands(): Promise<void> {
     }
 }
 
-void depolyCommands();
+void deployCommands();
