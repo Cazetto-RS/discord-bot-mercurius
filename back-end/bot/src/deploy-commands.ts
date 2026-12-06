@@ -13,13 +13,22 @@ const rest = new REST({version: "10"}).setToken(
 
 async function deployCommands(): Promise<void> {
     try {
-        console.log(`[Mercurius] Registrando ${commands.length} comandos...`);
+        const scope = env.DISCORD_GUILD_ID
+            ? `servidor ${env.DISCORD_GUILD_ID}`
+            : "todos os servidores (global)";
 
+        console.log(
+            `[Mercurius] Registrando ${commands.length} comandos em: ${scope}...`
+        );
+
+        // Comandos globais podem levar alguns minutos para aparecer no Discord.
         await rest.put(
-            Routes.applicationGuildCommands(
-                env.DISCORD_CLIENT_ID,
-                env.DISCORD_GUILD_ID
-            ),
+            env.DISCORD_GUILD_ID
+                ? Routes.applicationGuildCommands(
+                    env.DISCORD_CLIENT_ID,
+                    env.DISCORD_GUILD_ID
+                )
+                : Routes.applicationCommands(env.DISCORD_CLIENT_ID),
             {body: commands}
         );
 

@@ -8,11 +8,12 @@ import {
 } from "discord.js";
 import type { MercuriusCommand } from "../types/command.js";
 import { saveCommandPolicy } from "../authorization/command-policy-writer.js";
-import type { ModerationAction } from "../modules/moderation/moderation-actions.js";
+import type { PolicyName } from "../modules/moderation/moderation-actions.js";
+import { appendAuditEvent } from "../services/audit.service.js";
 import { logger } from "../utils/logger.js";
 
 /** Configuração da política de um comando de moderação, exclusiva do proprietário do servidor. */
-function createConfigureCommand(commandName: ModerationAction): MercuriusCommand {
+function createConfigureCommand(commandName: PolicyName): MercuriusCommand {
   return {
     data: new SlashCommandBuilder()
       .setName(`configurar-${commandName}`)
@@ -87,6 +88,26 @@ function createConfigureCommand(commandName: ModerationAction): MercuriusCommand
           blocked_channel_ids: [],
         });
 
+        try {
+          await appendAuditEvent({
+            guildId: guild.id,
+            module: "authorization",
+            eventType: "policy_updated",
+            actorId: interaction.user.id,
+            targetUserId: null,
+            moderationCaseId: null,
+            source: "discord",
+            result: "success",
+            metadata: {
+              commandName,
+              minimumRoleId: guildRole.id,
+              channelId: guildChannel.id,
+            },
+          });
+        } catch (auditError) {
+          logger.error("Falha ao auditar a mudança de política", auditError);
+        }
+
         await interaction.editReply({
           content:
             `**Configuração de /${commandName} salva!**\n` +
@@ -108,3 +129,4 @@ function createConfigureCommand(commandName: ModerationAction): MercuriusCommand
 export const configurarBanCommand = createConfigureCommand("ban");
 export const configurarKickCommand = createConfigureCommand("kick");
 export const configurarTimeoutCommand = createConfigureCommand("timeout");
+export const configurarWarnCommand = createConfigureCommand("warn");

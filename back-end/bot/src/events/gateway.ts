@@ -15,7 +15,7 @@ export function registerGatewayEvents(client: Client): void {
     // O discord.js iniciou uma tentativa de reconexão
     client.on(Events.ShardReconnecting, (shardId) => {
         logger.warn(
-        `Gateway ${shardId}: tentando reconectar.`
+            `Gateway ${shardId}: tentando reconectar.`
         );
     });
 
@@ -24,7 +24,7 @@ export function registerGatewayEvents(client: Client): void {
         Events.ShardResume,
         (shardId, replayedEvents) => {
             logger.info(
-                `Gateway ${shardId}: sessão retomada.` +
+                `Gateway ${shardId}: sessão retomada. ` +
                 `Eventos reproduzidos: ${replayedEvents}.`
             );
         }
@@ -35,7 +35,7 @@ export function registerGatewayEvents(client: Client): void {
         Events.ShardDisconnect,
         (event, shardId) => {
             logger.warn(
-                `Gateway ${shardId}: conexão encerrada` +
+                `Gateway ${shardId}: conexão encerrada. ` +
                 `Código: ${event.code}.`
             );
         }
@@ -44,7 +44,8 @@ export function registerGatewayEvents(client: Client): void {
     // Erro de comunicação na conexão Gateway
     client.on(Events.ShardError, (error, shardId) => {
         logger.error(
-            `Gateway ${shardId}: erro de conexão`
+            `Gateway ${shardId}: erro de conexão`,
+            error
         );
     });
 }

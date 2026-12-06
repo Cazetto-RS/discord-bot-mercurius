@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   markRevoked: vi.fn(),
   recordFailure: vi.fn(),
   audit: vi.fn(),
+  log: vi.fn(),
 }));
 
 vi.mock("../src/modules/moderation/moderation.repository.js", () => ({
@@ -14,6 +15,7 @@ vi.mock("../src/modules/moderation/moderation.repository.js", () => ({
   recordRevokeFailure: mocks.recordFailure,
 }));
 vi.mock("../src/services/audit.service.js", () => ({ appendAuditEvent: mocks.audit }));
+vi.mock("../src/modules/moderation/moderation-log.js", () => ({ sendModerationLog: mocks.log }));
 vi.mock("../src/utils/logger.js", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
@@ -38,6 +40,7 @@ beforeEach(() => {
   mocks.markRevoked.mockReset().mockResolvedValue(undefined);
   mocks.recordFailure.mockReset().mockResolvedValue(undefined);
   mocks.audit.mockReset().mockResolvedValue("audit-id");
+  mocks.log.mockReset().mockResolvedValue(undefined);
 });
 
 describe("Remoção automática de banimentos temporários", () => {
@@ -61,6 +64,18 @@ describe("Remoção automática de banimentos temporários", () => {
         eventType: "ban_expired", actorId: "system", source: "system", result: "success",
         moderationCaseId: CASE_ID,
       }),
+    );
+  });
+
+  it("publica o banimento expirado no canal de logs", async () => {
+    mocks.find.mockResolvedValue([expired()]);
+    const { client } = makeClient();
+
+    await processExpiredBans(client);
+
+    expect(mocks.log).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ action: "ban_expired", caseId: CASE_ID, actorId: "system" }),
     );
   });
 

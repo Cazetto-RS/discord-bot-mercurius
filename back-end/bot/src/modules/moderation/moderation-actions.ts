@@ -1,6 +1,36 @@
 import { PermissionFlagsBits, type GuildMember } from "discord.js";
 
+// Ações com modal de confirmação.
 export type ModerationAction = "ban" | "kick" | "timeout";
+
+// Ações executadas direto pelo slash command.
+export type DirectAction = "unban" | "untimeout" | "warn";
+
+// Toda ação que gera um caso em moderation_cases.
+export type CaseAction = ModerationAction | DirectAction;
+
+// Nomes de comando que possuem política própria em guild_command_policies.
+export type PolicyName = ModerationAction | "warn";
+
+// Comandos sem política própria usam a de um comando relacionado.
+export const POLICY_OF: Record<CaseAction | "historico", PolicyName> = {
+  ban: "ban",
+  kick: "kick",
+  timeout: "timeout",
+  unban: "ban",
+  untimeout: "timeout",
+  warn: "warn",
+  historico: "warn",
+};
+
+/** O dono do servidor ignora a hierarquia; os demais precisam ter cargo mais alto que o alvo. */
+export function moderatorOutranks(
+  moderator: GuildMember,
+  target: GuildMember,
+  isOwner: boolean,
+): boolean {
+  return isOwner || moderator.roles.highest.comparePositionTo(target.roles.highest) > 0;
+}
 
 export interface ModerationActionConfig {
   // Usado nas mensagens ao moderador.

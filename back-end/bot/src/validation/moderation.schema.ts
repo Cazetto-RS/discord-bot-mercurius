@@ -8,10 +8,13 @@ export const MAX_TIMEOUT_SECONDS = 28 * 24 * 60 * 60;
 
 const reasonSchema = z.string().trim().min(3).max(512);
 
-export const kickRequestSchema = z.strictObject({
+// Pedido que só precisa de alvo e motivo: kick, unban, untimeout e warn.
+export const reasonRequestSchema = z.strictObject({
   targetUserId: discordIdSchema,
   reason: reasonSchema,
 });
+
+export const kickRequestSchema = reasonRequestSchema;
 
 export const timeoutRequestSchema = z.strictObject({
   targetUserId: discordIdSchema,

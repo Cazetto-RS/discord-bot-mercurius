@@ -165,3 +165,100 @@ export async function recordRevokeFailure(input: {
 
   if (error) throw new Error("Não foi possível registrar a falha de remoção do banimento.");
 }
+
+/** Cancela a remoção automática de bans temporários de um usuário que acabou de ser desbanido. */
+export async function markActiveBansRevoked(input: { guildId: string; targetUserId: string }): Promise<void> {
+  const guildId = discordIdSchema.parse(input.guildId);
+  const targetUserId = discordIdSchema.parse(input.targetUserId);
+
+  const { error } = await supabase.from("moderation_cases")
+    .update({ revoked_at: new Date().toISOString(), revoke_error_code: null })
+    .eq("guild_id", guildId)
+    .eq("target_user_id", targetUserId)
+    .eq("action", "ban")
+    .eq("punishment_type", "temporary")
+    .eq("status", "success")
+    .is("revoked_at", null);
+
+  if (error) throw new Error("Não foi possível cancelar a expiração dos banimentos.");
+}
+
+export interface StaleCase {
+  id: string;
+  guildId: string;
+  targetUserId: string;
+  action: string;
+  expiresAt: string | null;
+}
+
+const staleCaseRowSchema = z.object({
+  id: z.uuid(),
+  guild_id: discordIdSchema,
+  target_user_id: discordIdSchema,
+  action: z.string(),
+  expires_at: z.string().nullable(),
+});
+
+/** Casos que ficaram `pending` por mais tempo que o normal (processo caiu no meio da punição). */
+export async function findStalePendingCases(olderThanMinutes = 10, limit = 25): Promise<StaleCase[]> {
+  const cutoff = new Date(Date.now() - olderThanMinutes * 60_000).toISOString();
+
+  const { data, error } = await supabase.from("moderation_cases")
+    .select("id,guild_id,target_user_id,action,expires_at")
+    .eq("status", "pending")
+    .lt("created_at", cutoff)
+    .order("created_at", { ascending: true })
+    .limit(limit);
+
+  if (error) throw new Error("Não foi possível consultar casos pendentes.");
+
+  return z.array(staleCaseRowSchema).parse(data ?? []).map((row) => ({
+    id: row.id,
+    guildId: row.guild_id,
+    targetUserId: row.target_user_id,
+    action: row.action,
+    expiresAt: row.expires_at,
+  }));
+}
+
+export interface UserCase {
+  id: string;
+  action: string;
+  status: string;
+  reason: string;
+  moderatorId: string;
+  createdAt: string;
+}
+
+const userCaseRowSchema = z.object({
+  id: z.uuid(),
+  action: z.string(),
+  status: z.string(),
+  reason: z.string(),
+  moderator_id: discordIdSchema,
+  created_at: z.string(),
+});
+
+/** Últimos casos de um usuário em um servidor, do mais recente para o mais antigo. */
+export async function listUserCases(guildIdInput: string, userIdInput: string, limit = 10): Promise<UserCase[]> {
+  const guildId = discordIdSchema.parse(guildIdInput);
+  const userId = discordIdSchema.parse(userIdInput);
+
+  const { data, error } = await supabase.from("moderation_cases")
+    .select("id,action,status,reason,moderator_id,created_at")
+    .eq("guild_id", guildId)
+    .eq("target_user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) throw new Error("Não foi possível consultar o histórico.");
+
+  return z.array(userCaseRowSchema).parse(data ?? []).map((row) => ({
+    id: row.id,
+    action: row.action,
+    status: row.status,
+    reason: row.reason,
+    moderatorId: row.moderator_id,
+    createdAt: row.created_at,
+  }));
+}

@@ -22,7 +22,9 @@ function requireEnv(name: string): string {
 export const env = {
     DISCORD_TOKEN: requireEnv("DISCORD_TOKEN"),
     DISCORD_CLIENT_ID: requireEnv("DISCORD_CLIENT_ID"),
-    DISCORD_GUILD_ID: requireEnv("DISCORD_GUILD_ID"),
+    // Opcional: com ele, os comandos são registrados só nesse servidor (testes);
+    // sem ele, são registrados globalmente (todos os servidores).
+    DISCORD_GUILD_ID: process.env.DISCORD_GUILD_ID?.trim() || undefined,
 
     SUPABASE_URL: requireEnv("SUPABASE_URL"),
     SUPABASE_SECRET_KEY: requireEnv("SUPABASE_SECRET_KEY")

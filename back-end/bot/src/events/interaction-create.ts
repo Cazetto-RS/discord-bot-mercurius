@@ -70,8 +70,8 @@ export function registerInteractionEvent(
         const startTime = performance.now();
 
         logger.info(
-            `Comando /${commandName} recebido |` +
-            `Usuário: ${username} (${userId}) |` +
+            `Comando /${commandName} recebido | ` +
+            `Usuário: ${username} (${userId}) | ` +
             `Servidor: ${guildId}`
         );
 
@@ -87,11 +87,7 @@ export function registerInteractionEvent(
             const duration = performance.now() - startTime;
 
             logger.error(
-                `Falha no comando /${commandName} após ${duration.toFixed(2)} ms`
-            )
-
-            console.error(
-                `[Mercurius] Erro no comando ${interaction.commandName}:`,
+                `Falha no comando /${commandName} após ${duration.toFixed(2)} ms`,
                 error
             );
 

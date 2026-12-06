@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   createCase: vi.fn(),
   finishCase: vi.fn(),
   audit: vi.fn(),
+  log: vi.fn(),
 }));
 
 vi.mock("../src/authorization/discord-authorization.service.js", () => ({
@@ -16,6 +17,9 @@ vi.mock("../src/modules/moderation/moderation.repository.js", () => ({
   finishModerationCase: mocks.finishCase,
 }));
 vi.mock("../src/services/audit.service.js", () => ({ appendAuditEvent: mocks.audit }));
+vi.mock("../src/modules/moderation/moderation-log.js", () => ({
+  sendModerationLog: mocks.log,
+}));
 vi.mock("../src/utils/logger.js", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
@@ -51,6 +55,7 @@ interface SetupOptions {
   confirmation?: string;
   userId?: string;
   requesterInId?: string;
+  targetInServer?: boolean;
 }
 
 function setup(options: SetupOptions = {}) {
@@ -65,7 +70,13 @@ function setup(options: SetupOptions = {}) {
     id: GUILD_ID,
     ownerId: OWNER_ID,
     members: {
-      fetch: vi.fn(async (id: string) => (id === TARGET_ID ? target : moderator)),
+      fetch: vi.fn(async (id: string) => {
+        if (id !== TARGET_ID) return moderator;
+        if (options.targetInServer === false) {
+          throw Object.assign(new Error("Unknown Member"), { code: 10007 });
+        }
+        return target;
+      }),
       fetchMe: vi.fn(async () => bot),
       ban: vi.fn().mockResolvedValue(undefined),
     },
@@ -82,6 +93,16 @@ function setup(options: SetupOptions = {}) {
     channelId: CHANNEL_ID,
     id: "100000000000000006",
     guild,
+    client: {
+      users: {
+        fetch: vi.fn().mockResolvedValue({
+          id: TARGET_ID,
+          username: "ex-membro",
+          globalName: "Ex Membro",
+          displayAvatarURL: () => "https://cdn.discordapp.com/avatar.png",
+        }),
+      },
+    },
     inCachedGuild: () => true,
     fields: { getTextInputValue: (name: string) => values[name] ?? "" },
     deferReply: vi.fn().mockResolvedValue(undefined),
@@ -109,6 +130,7 @@ beforeEach(() => {
   mocks.createCase.mockReset().mockResolvedValue(CASE_ID);
   mocks.finishCase.mockReset().mockResolvedValue(undefined);
   mocks.audit.mockReset().mockResolvedValue("audit-id");
+  mocks.log.mockReset().mockResolvedValue(undefined);
 });
 
 describe("Moderação: validações antes da punição", () => {
@@ -131,6 +153,14 @@ describe("Moderação: validações antes da punição", () => {
 
     expect(mocks.authorize).toHaveBeenCalledWith(expect.objectContaining({ commandName: "kick" }));
     expect(lastReply(interaction)).toContain("ROLE_NOT_ALLOWED");
+    expect(mocks.audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "kick_denied",
+        result: "denied",
+        actorId: MOD_ID,
+        metadata: { reason: "ROLE_NOT_ALLOWED" },
+      }),
+    );
     expect(mocks.createCase).not.toHaveBeenCalled();
     expect(guild.members.ban).not.toHaveBeenCalled();
   });
@@ -306,6 +336,61 @@ describe("Moderação: ban", () => {
 
     expect(guild.members.ban).toHaveBeenCalledTimes(1);
     expect(lastReply(interaction)).toContain("NÃO repita");
+  });
+});
+
+describe("Moderação: alvo fora do servidor e logs", () => {
+  it("bane quem já saiu do servidor, sem checar hierarquia", async () => {
+    const { interaction, guild } = setup({ targetInServer: false });
+
+    await run(interaction);
+
+    expect(guild.members.ban).toHaveBeenCalledWith(TARGET_ID, expect.objectContaining({ deleteMessageSeconds: 0 }));
+    expect(mocks.createCase).toHaveBeenCalledWith(
+      expect.objectContaining({ targetUsername: "ex-membro", targetDisplayName: "Ex Membro" }),
+    );
+  });
+
+  it("recusa o ban quando o usuário não existe no Discord", async () => {
+    const { interaction, guild } = setup({ targetInServer: false });
+    interaction.client.users.fetch.mockRejectedValue(new Error("Unknown User"));
+
+    await run(interaction);
+
+    expect(lastReply(interaction)).toContain("não encontrado");
+    expect(guild.members.ban).not.toHaveBeenCalled();
+    expect(mocks.createCase).not.toHaveBeenCalled();
+  });
+
+  it("recusa kick e timeout quando o alvo não está no servidor", async () => {
+    for (const action of ["kick", "timeout"] as const) {
+      const { interaction } = setup({ action, durationSeconds: action === "timeout" ? 600 : null, targetInServer: false });
+
+      await run(interaction);
+
+      expect(lastReply(interaction)).toContain("não está mais no servidor");
+    }
+    expect(mocks.createCase).not.toHaveBeenCalled();
+  });
+
+  it("publica no canal de logs só depois do sucesso", async () => {
+    const { interaction } = setup({ durationSeconds: 3600 });
+
+    await run(interaction);
+
+    expect(mocks.log).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ action: "ban", caseId: CASE_ID, targetId: TARGET_ID, actorId: MOD_ID, durationSeconds: 3600 }),
+    );
+  });
+
+  it("não publica log quando o Discord recusa a ação", async () => {
+    const { interaction, guild } = setup();
+    guild.members.ban.mockRejectedValue(new Error("Missing Permissions"));
+
+    await run(interaction);
+
+    expect(mocks.log).not.toHaveBeenCalled();
   });
 });
 

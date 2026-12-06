@@ -1,7 +1,7 @@
 
 import { Events, type Client } from "discord.js";
 
-import { startExpirationScheduler } from "../modules/moderation/expiration-scheduler.js";
+import { startModerationMaintenance } from "../modules/moderation/moderation-maintenance.js";
 import { saveGuild } from "../services/guild-service.js";
 import { logger } from "../utils/logger.js";
 
@@ -13,8 +13,8 @@ export function registerReadyEvent(client: Client): void {
             `Mercurius conectado como ${readyClient.user.tag}`
         );
 
-        // Remove banimentos temporários vencidos (inclusive os que venceram com o bot offline).
-        startExpirationScheduler(readyClient);
+        // Remove bans vencidos (inclusive os que venceram com o bot offline) e fecha casos órfãos.
+        startModerationMaintenance(readyClient);
 
         // Executa a sincronização sem bloquear os outros eventos.
         void (async () => {

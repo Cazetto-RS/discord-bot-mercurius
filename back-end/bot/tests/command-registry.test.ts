@@ -36,6 +36,12 @@ describe("Command Registry", () => {
         "configurar-ban",
         "configurar-kick",
         "configurar-timeout",
+        "configurar-warn",
+        "configurar-logs",
+        "unban",
+        "untimeout",
+        "warn",
+        "historico",
       ]),
     );
   });

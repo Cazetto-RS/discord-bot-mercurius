@@ -3,6 +3,7 @@ import type { Client } from "discord.js";
 import { appendAuditEvent } from "../../services/audit.service.js";
 import { discordErrorCode } from "../../utils/discord-error.js";
 import { logger } from "../../utils/logger.js";
+import { sendModerationLog } from "./moderation-log.js";
 import {
   MAX_REVOKE_ATTEMPTS,
   findExpiredTemporaryBans,
@@ -10,8 +11,6 @@ import {
   recordRevokeFailure,
   type ExpiredBan,
 } from "./moderation.repository.js";
-
-const CHECK_INTERVAL_MS = 60_000;
 
 // Código do Discord para "Unknown Ban": o usuário já não está banido.
 const UNKNOWN_BAN = 10026;
@@ -85,6 +84,13 @@ async function revokeBan(client: Client, ban: ExpiredBan): Promise<void> {
       result: "success",
       metadata: {},
     });
+
+    await sendModerationLog(guild, {
+      action: "ban_expired",
+      caseId: ban.id,
+      targetId: ban.targetUserId,
+      actorId: "system",
+    });
   } catch (error) {
     // Na próxima rodada o unban é repetido (idempotente) e o registro é refeito.
     logger.error(`Banimento removido, mas o registro ficou incompleto: ${ban.id}`, error);
@@ -107,16 +113,4 @@ export async function processExpiredBans(client: Client): Promise<number> {
   } finally {
     running = false;
   }
-}
-
-/** Verifica a cada minuto; no início também recupera o que venceu com o bot offline. */
-export function startExpirationScheduler(client: Client): NodeJS.Timeout {
-  const run = (): void => {
-    void processExpiredBans(client).catch((error) => {
-      logger.error("Falha ao processar banimentos expirados", error);
-    });
-  };
-
-  run();
-  return setInterval(run, CHECK_INTERVAL_MS);
 }
